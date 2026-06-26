@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300" width="200" height="300">
+  <rect width="200" height="300" fill="#C4A962"/>
+  <rect x="15" y="15" width="170" height="270" fill="none" stroke="#6E5849" stroke-width="1" opacity="0.4"/>
+  <line x1="30" y1="80" x2="170" y2="80" stroke="#6E5849" stroke-width="2" opacity="0.4"/>
+  <text x="100" y="130" text-anchor="middle" fill="#FFFFFF" font-family="Georgia, serif" font-size="13" font-weight="bold">The</text>
+  <text x="100" y="150" text-anchor="middle" fill="#FFFFFF" font-family="Georgia, serif" font-size="13" font-weight="bold">Alchemist</text>
+  <text x="100" y="200" text-anchor="middle" fill="#6E5849" font-family="Georgia, serif" font-size="10">Paulo Coelho</text>
+</svg>

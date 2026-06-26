@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300" width="200" height="300">
+  <rect width="200" height="300" fill="#8D7B74"/>
+  <rect x="15" y="15" width="170" height="270" fill="none" stroke="#DDD6CF" stroke-width="1" opacity="0.5"/>
+  <line x1="30" y1="80" x2="170" y2="80" stroke="#6C9A7B" stroke-width="2" opacity="0.6"/>
+  <text x="100" y="130" text-anchor="middle" fill="#FFFFFF" font-family="Georgia, serif" font-size="14" font-weight="bold">Atomic</text>
+  <text x="100" y="150" text-anchor="middle" fill="#FFFFFF" font-family="Georgia, serif" font-size="14" font-weight="bold">Habits</text>
+  <text x="100" y="200" text-anchor="middle" fill="#DDD6CF" font-family="Georgia, serif" font-size="10">James Clear</text>
+</svg>

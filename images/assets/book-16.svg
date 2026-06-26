@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300" width="200" height="300">
+  <rect width="200" height="300" fill="#7A8B6E"/>
+  <rect x="15" y="15" width="170" height="270" fill="none" stroke="#FFFFFF" stroke-width="1" opacity="0.3"/>
+  <line x1="30" y1="80" x2="170" y2="80" stroke="#C4A962" stroke-width="2" opacity="0.5"/>
+  <text x="100" y="115" text-anchor="middle" fill="#FFFFFF" font-family="Georgia, serif" font-size="10" font-weight="bold">The Psychology</text>
+  <text x="100" y="133" text-anchor="middle" fill="#FFFFFF" font-family="Georgia, serif" font-size="10" font-weight="bold">of Money</text>
+  <text x="100" y="200" text-anchor="middle" fill="#F2F0EA" font-family="Georgia, serif" font-size="10">Morgan Housel</text>
+</svg>

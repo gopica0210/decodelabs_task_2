@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300" width="200" height="300">
+  <rect width="200" height="300" fill="#3D3834"/>
+  <rect x="15" y="15" width="170" height="270" fill="none" stroke="#A8968F" stroke-width="1" opacity="0.5"/>
+  <line x1="30" y1="80" x2="170" y2="80" stroke="#C45C5C" stroke-width="2" opacity="0.5"/>
+  <text x="100" y="130" text-anchor="middle" fill="#F2F0EA" font-family="Georgia, serif" font-size="14" font-weight="bold">Gone</text>
+  <text x="100" y="150" text-anchor="middle" fill="#F2F0EA" font-family="Georgia, serif" font-size="14" font-weight="bold">Girl</text>
+  <text x="100" y="200" text-anchor="middle" fill="#A8968F" font-family="Georgia, serif" font-size="10">Gillian Flynn</text>
+</svg>
