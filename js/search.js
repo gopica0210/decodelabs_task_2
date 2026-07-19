@@ -6,50 +6,64 @@ const Search = {
   currentCategory: 'all',
   currentSort: 'default',
   searchQuery: '',
+  books: [],
 
-  filterBooks() {
-    let books = [...BOOKS_DATA];
-
-    if (this.currentCategory !== 'all') {
-      books = books.filter(book => book.category === this.currentCategory);
+  async loadBooks() {
+    if (this.books.length) return this.books;
+    try {
+      const response = await apiRequest('/books');
+      this.books = Array.isArray(response) ? response : [];
+      return this.books;
+    } catch (error) {
+      console.error('Unable to load books for search:', error);
+      this.books = [];
+      return this.books;
     }
+  },
 
+  async fetchBooks() {
+    await this.loadBooks();
     if (this.searchQuery) {
-      const query = this.searchQuery.toLowerCase();
-      books = books.filter(book =>
-        book.title.toLowerCase().includes(query) ||
-        book.author.toLowerCase().includes(query) ||
-        book.category.toLowerCase().includes(query) ||
-        book.description.toLowerCase().includes(query)
-      );
+      const response = await apiRequest(`/books/search?q=${encodeURIComponent(this.searchQuery)}`);
+      return Array.isArray(response) ? response : [];
     }
+    if (this.currentCategory !== 'all') {
+      const response = await apiRequest(`/books/category/${encodeURIComponent(this.currentCategory)}`);
+      return Array.isArray(response) ? response : [];
+    }
+    return this.books;
+  },
+
+  async filterBooks() {
+    const books = await this.fetchBooks();
+    let result = [...books];
 
     switch (this.currentSort) {
       case 'price-low':
-        books.sort((a, b) => a.price - b.price);
+        result.sort((a, b) => a.price - b.price);
         break;
       case 'price-high':
-        books.sort((a, b) => b.price - a.price);
+        result.sort((a, b) => b.price - a.price);
         break;
       case 'rating':
-        books.sort((a, b) => b.rating - a.rating);
+        result.sort((a, b) => b.rating - a.rating);
         break;
       case 'title':
-        books.sort((a, b) => a.title.localeCompare(b.title));
+        result.sort((a, b) => a.title.localeCompare(b.title));
         break;
       default:
         break;
     }
 
-    return books;
+    return result;
   },
 
-  render() {
+  async render() {
     const container = document.querySelector('#books-grid');
     const countEl = document.querySelector('#results-count');
     if (!container) return;
 
-    const books = this.filterBooks();
+    const books = await this.filterBooks();
 
     if (countEl) {
       countEl.textContent = `${books.length} book${books.length !== 1 ? 's' : ''} found`;
@@ -69,15 +83,15 @@ const Search = {
     container.innerHTML = books.map(book => BookNest.renderBookCard(book)).join('');
   },
 
-  setCategory(category) {
+  async setCategory(category) {
     this.currentCategory = category;
     document.querySelectorAll('.filter-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.category === category);
     });
-    this.render();
+    await this.render();
   },
 
-  initBooksPage() {
+  async initBooksPage() {
     const container = document.querySelector('#books-grid');
     if (!container) return;
 
@@ -94,8 +108,9 @@ const Search = {
       if (searchInput) searchInput.value = searchParam;
     }
 
+    await this.loadBooks();
     this.renderFilters();
-    this.render();
+    await this.render();
 
     const searchInput = document.querySelector('#books-search');
     if (searchInput) {
@@ -104,7 +119,7 @@ const Search = {
         clearTimeout(debounce);
         debounce = setTimeout(() => {
           this.searchQuery = e.target.value.trim();
-          this.render();
+          void this.render();
         }, 300);
       });
     }
@@ -113,14 +128,14 @@ const Search = {
     if (sortSelect) {
       sortSelect.addEventListener('change', (e) => {
         this.currentSort = e.target.value;
-        this.render();
+        void this.render();
       });
     }
 
     document.addEventListener('click', (e) => {
       const filterBtn = e.target.closest('.filter-btn');
       if (filterBtn) {
-        this.setCategory(filterBtn.dataset.category);
+        void this.setCategory(filterBtn.dataset.category);
       }
     });
   },
@@ -129,7 +144,7 @@ const Search = {
     const filterGroup = document.querySelector('#category-filters');
     if (!filterGroup) return;
 
-    const categories = BookNest.getCategories();
+    const categories = [...new Set(this.books.map(book => book.category))].sort();
     filterGroup.innerHTML = `
       <button class="filter-btn ${this.currentCategory === 'all' ? 'active' : ''}" data-category="all">All</button>
       ${categories.map(cat => `
@@ -157,6 +172,6 @@ const Search = {
 };
 
 document.addEventListener('DOMContentLoaded', () => {
-  Search.initBooksPage();
+  void Search.initBooksPage();
   Search.initNavSearch();
 });

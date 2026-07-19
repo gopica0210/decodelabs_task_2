@@ -1,12 +1,19 @@
 /**
  * BookNest — Wishlist Module
+ * Persists wishlist via backend API (wishlist.json)
  */
 
 const Wishlist = {
   storageKey: 'booknest_wishlist',
 
-  getItems() {
-    return JSON.parse(localStorage.getItem(this.storageKey) || '[]');
+  async getItems() {
+    try {
+      const items = await apiRequest('/wishlist');
+      this.saveItems(items);
+      return items;
+    } catch (error) {
+      return JSON.parse(localStorage.getItem(this.storageKey) || '[]');
+    }
   },
 
   saveItems(items) {
@@ -14,40 +21,57 @@ const Wishlist = {
     BookNest.updateBadges();
   },
 
-  toggle(bookId) {
-    const items = this.getItems();
-    const index = items.indexOf(bookId);
+  async toggle(bookId) {
+    const items = await this.getItems();
+    const index = items.findIndex(id => String(id) === String(bookId));
 
-    if (index > -1) {
-      items.splice(index, 1);
-      BookNest.showToast('Removed from wishlist');
-    } else {
-      items.push(bookId);
-      const book = BookNest.getBookById(bookId);
-      BookNest.showToast(`"${book.title}" added to wishlist`, 'success');
+    try {
+      if (index > -1) {
+        await apiRequest(`/wishlist/${bookId}`, { method: 'DELETE' });
+        items.splice(index, 1);
+        BookNest.showToast('Removed from wishlist');
+      } else {
+        await apiRequest('/wishlist', {
+          method: 'POST',
+          body: JSON.stringify({ id: bookId })
+        });
+        items.push(Number(bookId));
+        const book = await fetchBookById(bookId);
+        BookNest.showToast(`"${book ? book.title : 'Book'}" added to wishlist`, 'success');
+      }
+
+      this.saveItems(items);
+      this.updateButtons(bookId);
+      await this.render();
+    } catch (error) {
+      BookNest.showToast(error.message || 'Unable to update wishlist');
     }
-
-    this.saveItems(items);
-    this.updateButtons(bookId);
-    this.render();
   },
 
-  remove(bookId) {
-    const items = this.getItems().filter(id => id !== bookId);
+  async remove(bookId) {
+    try {
+      await apiRequest(`/wishlist/${bookId}`, { method: 'DELETE' });
+    } catch (error) {
+      // Continue with local update if API fails
+    }
+
+    const items = (await this.getItems()).filter(id => String(id) !== String(bookId));
     this.saveItems(items);
-    this.render();
+    await this.render();
     BookNest.showToast('Removed from wishlist');
   },
 
-  moveToCart(bookId) {
+  async moveToCart(bookId) {
     if (typeof Cart !== 'undefined') {
-      Cart.addItem(bookId);
+      await Cart.addItem(bookId);
     }
-    this.remove(bookId);
+    await this.remove(bookId);
   },
 
   updateButtons(bookId) {
-    const inWishlist = this.getItems().includes(bookId);
+    const wishlist = JSON.parse(localStorage.getItem(this.storageKey) || '[]');
+    const inWishlist = wishlist.some(id => String(id) === String(bookId));
+
     document.querySelectorAll(`.wishlist-btn[data-id="${bookId}"]`).forEach(btn => {
       btn.classList.toggle('active', inWishlist);
       const svg = btn.querySelector('svg');
@@ -61,11 +85,11 @@ const Wishlist = {
     });
   },
 
-  render() {
+  async render() {
     const container = document.querySelector('#wishlist-items');
     if (!container) return;
 
-    const items = this.getItems();
+    const items = await this.getItems();
 
     if (items.length === 0) {
       container.innerHTML = `
@@ -79,10 +103,12 @@ const Wishlist = {
       return;
     }
 
-    container.innerHTML = `<div class="books-grid">${items.map(id => {
-      const book = BookNest.getBookById(id);
-      if (!book) return '';
-      return `
+    const cards = [];
+    for (const id of items) {
+      const book = await fetchBookById(id);
+      if (!book) continue;
+
+      cards.push(`
         <article class="book-card" data-id="${book.id}">
           <div class="book-card-cover">
             <img src="${book.cover}" alt="${book.title} book cover" loading="lazy">
@@ -101,19 +127,26 @@ const Wishlist = {
             </div>
           </div>
         </article>
-      `;
-    }).join('')}</div>`;
+      `);
+    }
+
+    container.innerHTML = `<div class="books-grid">${cards.join('')}</div>`;
+  },
+
+  async syncFromApi() {
+    const items = await this.getItems();
+    this.saveItems(items);
   },
 
   init() {
-    this.render();
+    void this.syncFromApi().then(() => this.render());
 
     document.addEventListener('click', (e) => {
       if (e.target.closest('.remove-wishlist-btn')) {
-        this.remove(parseInt(e.target.closest('.remove-wishlist-btn').dataset.id, 10));
+        void this.remove(parseInt(e.target.closest('.remove-wishlist-btn').dataset.id, 10));
       }
       if (e.target.closest('.move-to-cart-btn')) {
-        this.moveToCart(parseInt(e.target.closest('.move-to-cart-btn').dataset.id, 10));
+        void this.moveToCart(parseInt(e.target.closest('.move-to-cart-btn').dataset.id, 10));
       }
     });
   }

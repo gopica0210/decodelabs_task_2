@@ -6,7 +6,7 @@
 /* ============================================
    Book Data
    ============================================ */
-const BOOKS_DATA = [
+const BOOKS_DATA_FALLBACK = [
   {
     id: 1,
     title: "The Midnight Library",
@@ -249,6 +249,68 @@ const BOOKS_DATA = [
   }
 ];
 
+let BOOKS_DATA = [];
+const API_BASE = '/api';
+
+async function apiRequest(path, options = {}) {
+  const response = await fetch(`${API_BASE}${path}`, {
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    }
+  });
+
+  const contentType = response.headers.get('content-type') || '';
+  const isJson = response.status !== 204 && contentType.includes('application/json');
+  const payload = isJson ? await response.json() : (response.status === 204 ? null : await response.text());
+
+  if (!response.ok) {
+    const message = (payload && payload.message) || 'Request failed';
+    throw new Error(message);
+  }
+
+  return payload;
+}
+
+async function loadBooks() {
+  if (BOOKS_DATA.length) return BOOKS_DATA;
+  try {
+    const books = await apiRequest('/books');
+    BOOKS_DATA = Array.isArray(books) ? books : [];
+    return BOOKS_DATA;
+  } catch (error) {
+    console.error('Unable to load books from API:', error);
+    BOOKS_DATA = BOOKS_DATA_FALLBACK;
+    return BOOKS_DATA;
+  }
+}
+
+async function fetchBookById(id) {
+  const cached = BOOKS_DATA.find(book => String(book.id) === String(id));
+  if (cached) return cached;
+
+  try {
+    const book = await apiRequest(`/books/${id}`);
+    cacheBook(book);
+    return book;
+  } catch (error) {
+    await loadBooks();
+    return BOOKS_DATA.find(book => String(book.id) === String(id)) || null;
+  }
+}
+
+function cacheBook(book) {
+  if (!book) return;
+  const index = BOOKS_DATA.findIndex(item => String(item.id) === String(book.id));
+  if (index >= 0) {
+    BOOKS_DATA[index] = book;
+  } else {
+    BOOKS_DATA.push(book);
+  }
+}
+
 /* ============================================
    Utility Functions
    ============================================ */
@@ -278,23 +340,44 @@ const BookNest = {
 
   isInWishlist(bookId) {
     const wishlist = JSON.parse(localStorage.getItem('booknest_wishlist') || '[]');
-    return wishlist.includes(parseInt(bookId, 10));
+    return wishlist.some(id => String(id) === String(bookId));
   },
 
-  updateBadges() {
-    const cart = JSON.parse(localStorage.getItem('booknest_cart') || '[]');
-    const wishlist = JSON.parse(localStorage.getItem('booknest_wishlist') || '[]');
-    const cartBadge = document.querySelector('.cart-badge');
-    const wishlistBadge = document.querySelector('.wishlist-badge');
-    const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  async updateBadges() {
+    try {
+      const cartItems = await apiRequest('/cart');
+      const wishlistItems = await apiRequest('/wishlist');
+      const cartBadge = document.querySelector('.cart-badge');
+      const wishlistBadge = document.querySelector('.wishlist-badge');
+      const cartCount = Array.isArray(cartItems)
+        ? cartItems.reduce((sum, item) => sum + Number(item.quantity || 1), 0)
+        : 0;
+      const wishlistCount = Array.isArray(wishlistItems) ? wishlistItems.length : 0;
 
-    if (cartBadge) {
-      cartBadge.textContent = cartCount;
-      cartBadge.style.display = cartCount > 0 ? 'block' : 'none';
-    }
-    if (wishlistBadge) {
-      wishlistBadge.textContent = wishlist.length;
-      wishlistBadge.style.display = wishlist.length > 0 ? 'block' : 'none';
+      if (cartBadge) {
+        cartBadge.textContent = cartCount;
+        cartBadge.style.display = cartCount > 0 ? 'block' : 'none';
+      }
+      if (wishlistBadge) {
+        wishlistBadge.textContent = wishlistCount;
+        wishlistBadge.style.display = wishlistCount > 0 ? 'block' : 'none';
+      }
+    } catch (error) {
+      const cart = JSON.parse(localStorage.getItem('booknest_cart') || '[]');
+      const wishlist = JSON.parse(localStorage.getItem('booknest_wishlist') || '[]');
+      const cartBadge = document.querySelector('.cart-badge');
+      const wishlistBadge = document.querySelector('.wishlist-badge');
+      const cartCount = Array.isArray(cart) ? cart.reduce((sum, item) => sum + Number(item.quantity || 1), 0) : 0;
+      const wishlistCount = Array.isArray(wishlist) ? wishlist.length : 0;
+
+      if (cartBadge) {
+        cartBadge.textContent = cartCount;
+        cartBadge.style.display = cartCount > 0 ? 'block' : 'none';
+      }
+      if (wishlistBadge) {
+        wishlistBadge.textContent = wishlistCount;
+        wishlistBadge.style.display = wishlistCount > 0 ? 'block' : 'none';
+      }
     }
   },
 
@@ -484,10 +567,10 @@ function initQuickView() {
   const closeBtn = overlay.querySelector('.modal-close');
 
   function openModal(bookId) {
-    const book = BookNest.getBookById(bookId);
-    if (!book) return;
+    void fetchBookById(bookId).then(book => {
+      if (!book) return;
 
-    content.innerHTML = `
+      content.innerHTML = `
       <div class="modal-cover">
         <img src="${book.cover}" alt="${book.title} cover">
       </div>
@@ -505,9 +588,10 @@ function initQuickView() {
       </div>
     `;
 
-    overlay.classList.add('open');
-    document.body.style.overflow = 'hidden';
-    closeBtn.focus();
+      overlay.classList.add('open');
+      document.body.style.overflow = 'hidden';
+      closeBtn.focus();
+    });
   }
 
   function closeModal() {
@@ -537,7 +621,7 @@ function initNewsletter() {
   const form = document.querySelector('.newsletter-form');
   if (!form) return;
 
-  form.addEventListener('submit', (e) => {
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const input = form.querySelector('input[type="email"]');
     const errorEl = form.querySelector('.form-error') || document.createElement('p');
@@ -563,15 +647,24 @@ function initNewsletter() {
       return;
     }
 
-    errorEl.textContent = '';
-    if (!successEl) {
-      successEl = document.createElement('p');
-      successEl.className = 'form-success';
-      form.appendChild(successEl);
+    try {
+      errorEl.textContent = '';
+      if (!successEl) {
+        successEl = document.createElement('p');
+        successEl.className = 'form-success';
+        form.appendChild(successEl);
+      }
+      await apiRequest('/newsletter', {
+        method: 'POST',
+        body: JSON.stringify({ email })
+      });
+      successEl.textContent = 'Thank you for subscribing! Welcome to the BookNest family.';
+      input.value = '';
+      BookNest.showToast('Successfully subscribed to newsletter!', 'success');
+    } catch (error) {
+      errorEl.textContent = error.message || 'Unable to subscribe right now.';
+      input.focus();
     }
-    successEl.textContent = 'Thank you for subscribing! Welcome to the BookNest family.';
-    input.value = '';
-    BookNest.showToast('Successfully subscribed to newsletter!', 'success');
   });
 }
 
@@ -604,7 +697,7 @@ function initContactForm() {
   const form = document.querySelector('.contact-form');
   if (!form) return;
 
-  form.addEventListener('submit', (e) => {
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
     let valid = true;
 
@@ -627,11 +720,25 @@ function initContactForm() {
       }
     }
 
-    if (valid) {
+    if (!valid) {
+      BookNest.showToast('Please fill in all required fields correctly.');
+      return;
+    }
+
+    try {
+      await apiRequest('/contact', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: form.querySelector('[name="name"]').value.trim(),
+          email: form.querySelector('[name="email"]').value.trim(),
+          subject: form.querySelector('[name="subject"]')?.value.trim() || '',
+          message: form.querySelector('[name="message"]').value.trim()
+        })
+      });
       BookNest.showToast('Message sent successfully! We\'ll get back to you soon.', 'success');
       form.reset();
-    } else {
-      BookNest.showToast('Please fill in all required fields correctly.');
+    } catch (error) {
+      BookNest.showToast(error.message || 'Unable to send message right now.');
     }
   });
 
@@ -645,7 +752,8 @@ function initContactForm() {
 /* ============================================
    Home Page
    ============================================ */
-function initHomePage() {
+async function initHomePage() {
+  await loadBooks();
   const featuredGrid = document.querySelector('#featured-books');
   const bestsellersGrid = document.querySelector('#bestsellers');
   const categoriesGrid = document.querySelector('#categories');
@@ -689,13 +797,25 @@ function initHomePage() {
 /* ============================================
    Book Details Page
    ============================================ */
-function initBookDetailsPage() {
+async function initBookDetailsPage() {
   const container = document.querySelector('#book-details');
   if (!container) return;
 
   const params = new URLSearchParams(window.location.search);
   const bookId = params.get('id');
-  const book = BookNest.getBookById(bookId);
+
+  if (!bookId) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <h3>Book Not Found</h3>
+        <p>Sorry, we couldn't find the book you're looking for.</p>
+        <a href="books.html" class="btn btn-primary">Browse Books</a>
+      </div>
+    `;
+    return;
+  }
+
+  const book = await fetchBookById(bookId);
 
   if (!book) {
     container.innerHTML = `
@@ -707,6 +827,8 @@ function initBookDetailsPage() {
     `;
     return;
   }
+
+  await loadBooks();
 
   document.title = `${book.title} — BookNest`;
 
@@ -808,8 +930,10 @@ document.addEventListener('DOMContentLoaded', () => {
   initNewsletter();
   initFAQ();
   initContactForm();
-  initHomePage();
-  initBookDetailsPage();
   initGlobalEvents();
-  BookNest.updateBadges();
+  void Promise.all([
+    initHomePage(),
+    initBookDetailsPage(),
+    BookNest.updateBadges()
+  ]);
 });
